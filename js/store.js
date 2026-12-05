@@ -45,12 +45,20 @@ export async function charger() {
   await menage();
 }
 
-export function save() {
+// Lien avec le PC (pc.js) : prévenu après chaque enregistrement, pour envoyer la copie à jour.
+const apresSave = [];
+export const surSave = f => { apresSave.push(f); };
+
+export function save(sansLien) {
+  if (!sansLien) for (const f of apresSave) f();
   return req('etat', 'readwrite', st => st.put(state, 'state')).catch(e => {
     console.error(e);
     alert('Impossible d’enregistrer : la mémoire du téléphone est peut-être pleine.');
   });
 }
+
+// Réparation complète envoyée depuis le PC.
+export function remplacerEtat(s) { state = normaliser(s); }
 
 export const putFichier = (id, blob) => req('fichiers', 'readwrite', st => st.put(blob, id));
 export const getFichier = id => req('fichiers', 'readonly', st => st.get(id));

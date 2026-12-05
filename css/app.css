@@ -275,6 +275,7 @@ html[data-taille="tres"] .tiles { grid-template-columns: 1fr; }
 .dlg-bg { position: fixed; inset: 0; background: rgba(20, 24, 30, .45); display: grid; place-items: end center; z-index: 40; padding: 16px; }
 .dlg { width: 100%; max-width: 480px; background: var(--card); border-radius: 22px; padding: 1.3rem 1.2rem 1.1rem; margin-bottom: env(safe-area-inset-bottom); animation: monte .2s ease-out; }
 .dlg h2 { margin-top: 0; }
+.dlg p { white-space: pre-line; }
 .dlg .btns { margin-top: 1.1rem; }
 @keyframes monte { from { transform: translateY(30px); opacity: 0; } }
 
@@ -299,3 +300,84 @@ html[data-taille="tres"] .tiles { grid-template-columns: 1fr; }
 .comment { margin-top: 1.4rem; }
 .comment h2 { margin-top: 0; }
 .comment ol { margin-bottom: 0; }
+
+/* ---------- Accueil rangé (v2) ---------- */
+.hello { padding-top: 22px; }
+.logo { width: 3rem; height: 3rem; border-radius: 14px; box-shadow: 0 4px 12px rgba(43, 93, 140, .25); flex: none; }
+.hello h1 { font-size: 1.9rem; }
+.sonne { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 1rem; box-shadow: var(--shadow); margin: 1rem 0 1.1rem; }
+.sonne-titre { display: flex; align-items: center; gap: .55rem; font-family: var(--serif); font-weight: 600; font-size: 1.2rem; margin: 0 0 .75rem; }
+.cloche { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: #FDE8DA; color: var(--point); flex: none; }
+.cloche .ic { width: 1.15em; height: 1.15em; transform-origin: 50% 15%; animation: sonne 4.5s ease-in-out 1s infinite; }
+@keyframes sonne { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(14deg); } 92% { transform: rotate(-12deg); } 95% { transform: rotate(8deg); } 98% { transform: rotate(-4deg); } }
+.sonne .cherche { box-shadow: none; background: var(--bg); }
+.sonne #res { margin-top: .8rem; }
+.sonne .carte-colis:last-child { margin-bottom: 0; }
+#res .carte-colis, #res .rien { animation: monte .28s ease-out both; }
+#res .carte-colis:nth-child(2) { animation-delay: .05s; }
+#res .carte-colis:nth-child(3) { animation-delay: .1s; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 12px; }
+.stat { display: flex; flex-direction: column; gap: .1rem; padding: .8rem .75rem; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); text-align: left; }
+.stat b { font-family: var(--serif); font-size: 1.6rem; line-height: 1.1; color: var(--accent); }
+.stat span { font-size: .76rem; line-height: 1.25; color: var(--muted); }
+.stat.alerte b { color: var(--point); }
+html[data-taille="tres"] .stats { grid-template-columns: 1fr; }
+html[data-taille="tres"] .stat { flex-direction: row; align-items: baseline; gap: .5rem; }
+
+/* ---------- Animations ---------- */
+/* Changement d'écran : glisse vers la gauche en avançant, vers la droite en revenant. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .26s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+html[data-sens="avant"]::view-transition-old(root) { animation-name: sort-g; }
+html[data-sens="avant"]::view-transition-new(root) { animation-name: entre-d; }
+html[data-sens="arriere"]::view-transition-old(root) { animation-name: sort-d; }
+html[data-sens="arriere"]::view-transition-new(root) { animation-name: entre-g; }
+@keyframes entre-d { from { transform: translateX(36px); opacity: 0; } }
+@keyframes entre-g { from { transform: translateX(-36px); opacity: 0; } }
+@keyframes sort-g { to { transform: translateX(-24px); opacity: 0; } }
+@keyframes sort-d { to { transform: translateX(24px); opacity: 0; } }
+/* Les blocs d'un écran arrivent l'un après l'autre. */
+#app.entree > * { animation: monte .38s cubic-bezier(.2, .8, .2, 1) both; }
+#app.entree > :nth-child(2) { animation-delay: .03s; }
+#app.entree > :nth-child(3) { animation-delay: .06s; }
+#app.entree > :nth-child(4) { animation-delay: .09s; }
+#app.entree > :nth-child(5) { animation-delay: .12s; }
+#app.entree > :nth-child(6) { animation-delay: .15s; }
+#app.entree > :nth-child(n+7) { animation-delay: .18s; }
+@keyframes monte { from { transform: translateY(12px); opacity: 0; } }
+/* Les tuiles et les boutons répondent sous le doigt. */
+.tile, .stat, .carte-colis, .cand, .row, .onglet, .rond, .back { transition: transform .12s ease, box-shadow .12s ease; }
+.tile:active, .stat:active, .carte-colis:active, .row:active, .rond:active, .back:active { transform: scale(.97); }
+/* Le point qu'elle vient de poser tombe et rebondit. */
+.pt.tombe::before { animation: tombe .42s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes tombe { from { transform: translateY(-38px) scale(.6); opacity: 0; } 60% { opacity: 1; } }
+/* Le bouton « Un colis arrive » brille doucement. */
+.hero { position: relative; overflow: hidden; }
+.hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .18) 50%, transparent 70%); transform: translateX(-100%); animation: reflet 6s ease-in-out 1.2s infinite; pointer-events: none; }
+@keyframes reflet { 0%, 70% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+/* Colis rendu : un grand rond vert une seconde. */
+.celebre { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 1rem; background: rgba(245, 241, 234, .94); animation: fondu .2s ease-out; }
+.celebre p { font-family: var(--serif); font-size: 1.45rem; font-weight: 600; margin: 0; padding: 0 1.5rem; text-align: center; animation: monte .3s .1s ease-out both; }
+.celebre .rond-ok { width: 6.5rem; height: 6.5rem; margin: 0; box-shadow: 0 0 0 0 rgba(46, 125, 79, .35); animation: pop .4s cubic-bezier(.2, 1.4, .5, 1), halo 1s .2s ease-out; }
+.celebre .rond-ok .ic { width: 3.2rem; height: 3.2rem; }
+.celebre.part { opacity: 0; transition: opacity .25s; }
+@keyframes fondu { from { opacity: 0; } }
+@keyframes halo { to { box-shadow: 0 0 0 28px rgba(46, 125, 79, 0); } }
+/* La coche de fin d'arrivée se dessine. */
+.rond-ok .ic path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: trace .35s .2s ease-out forwards; }
+@keyframes trace { to { stroke-dashoffset: 0; } }
+/* Lien avec le PC */
+.pc-on { border-color: #CFE6D7; }
+.pc-on .titre-ic .ic { color: var(--ok); }
+.pc-on .s { margin: .4rem 0 .8rem; }
+.danger-txt { color: var(--danger); }
+
+/* En-tête : le titre ne se coupe jamais ; en grand texte, le logo laisse sa place. */
+.hello h1 { white-space: nowrap; }
+.hello .date { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-taille="grande"] .hello h1, html[data-taille="tres"] .hello h1 { font-size: 1.6rem; }
+html[data-taille="tres"] .logo { display: none; }
+html[data-taille="grande"] .logo { width: 2.4rem; height: 2.4rem; }
+
+/* Deux boutons côte à côte, ou l'un sous l'autre si la place manque. */
+.deux { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+.deux .btn { min-width: 0; }

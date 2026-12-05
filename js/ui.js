@@ -13,12 +13,12 @@ export function go(hash) { history.pushState({ d: 1 }, '', hash); render(); }
 export function remplacer(hash) { history.replaceState(history.state, '', hash); render(); }
 export function retour(parent = '#') {
   if (history.state && history.state.d) history.back();
-  else remplacer(parent);
+  else { window.__sensArriere = true; remplacer(parent); }
 }
 ACTIONS.retour = el => retour(el.dataset.p);
 
 // Typographie française : l'espace avant : ? ! » ne se retrouve jamais seule en début de ligne.
-export const fr = s => s.replace(/ ([:?!»])/g, ' $1').replace(/« /g, '« ');
+export const fr = s => s.replace(/ ([:?!»])/g, ' $1').replace(/« /g, '« ');
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 // Sans accents ni majuscules, pour chercher.
@@ -44,6 +44,9 @@ const P = {
   coeur: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/>',
   annuler: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  cloche: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  lien: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+  ordi: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M8 20h8M12 16v4"/>',
   alert: '<path d="M10.3 4.2L2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 10v4.5M12 17.5v.01"/>',
 };
 export const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;

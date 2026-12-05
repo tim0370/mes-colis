@@ -3,11 +3,13 @@
 // un champ grâce à data-in="nom" (INPUTS) ; data-go="#..." change d'écran.
 import { state, charger, save, putFichier, delFichier, presents, rendus, colisPar, lieuPar } from './store.js';
 import { ACTIONS, INPUTS, setRender, render, go, remplacer, retour, fr, esc, uid, simple, joli, ic, head, depuis, joursDepuis, toast, confirmer, hydrater, oublier, reduire, photo } from './ui.js';
+import { blocPc, VERSION_APP } from './pc.js';
 import { preparer, lireEtiquette, codesDe, memeCode, candidats, qrDe } from './lire.js';
 
-const VERSION = 'colis-1';
+const VERSION = 'colis-2';
 const VIEUX = 7; // un colis là depuis 7 jours ou plus est signalé sur l'accueil
 const app = document.getElementById('app');
+VERSION_APP.v = VERSION;
 
 // ---------- Petits morceaux ----------
 const prenomDe = c => (c.nom || '').split(' ')[0] || 'ce client';
@@ -16,7 +18,7 @@ const nbColis = n => n === 0 ? 'Aucun colis' : n === 1 ? '1 colis' : `${n} colis
 // Photo d'un endroit avec ses points. pts = [{ x, y, cls, txt, id }]
 function planHtml(lieu, pts = [], { poser = false, grand = false } = {}) {
   if (!lieu) return '';
-  const p = pts.map(p => `<span class="pt ${p.cls || ''}" style="left:${p.x}%;top:${p.y}%">${p.txt ? `<button class="pt-nom${p.y > 78 ? ' dessus' : ''}" style="--dx:${Math.min(-10, Math.max(-90, -p.x))}%" data-go="#colis/${p.id}">${esc(p.txt)}</button>` : ''}</span>`).join('');
+  const p = pts.map(p => `<span class="pt ${p.cls || ''}${poser && poseAnim && p.cls === 'ici' ? ' tombe' : ''}" style="left:${p.x}%;top:${p.y}%">${p.txt ? `<button class="pt-nom${p.y > 78 ? ' dessus' : ''}" style="--dx:${Math.min(-10, Math.max(-90, -p.x))}%" data-go="#colis/${p.id}">${esc(p.txt)}</button>` : ''}</span>`).join('');
   return `<div class="plan${grand ? ' grand' : ''}${poser ? ' poser' : ''}"${poser ? ' data-act="poser"' : ''} data-lieu="${lieu.id}"><img data-file="${lieu.photo}" alt="Photo : ${esc(lieu.nom)}">${p}</div>`;
 }
 
@@ -74,12 +76,13 @@ function vueAccueil() {
   const date = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   return `
   <header class="hello">
+    <img class="logo" src="icons/icon-192.png" alt="">
     <div class="grow"><p class="date">${date}</p><h1>Mes colis</h1></div>
     <button class="rond" data-go="#reglages" aria-label="Réglages">${ic('reglages')}</button>
   </header>
 
   <section class="sonne">
-    <label class="kicker" for="q">Quelqu'un sonne ?</label>
+    <label class="sonne-titre" for="q"><span class="cloche">${ic('cloche')}</span>Quelqu'un sonne ?</label>
     <div class="cherche">${ic('search')}<input id="q" data-in="cherche" type="search" value="${esc(recherche)}" placeholder="Tapez son prénom" autocomplete="off" autocapitalize="words" enterkeyhint="search">
       ${recherche ? `<button class="effacer" data-act="effacer" aria-label="Effacer">${ic('close')}</button>` : ''}</div>
     <div id="res">${resultats()}</div>
@@ -87,7 +90,11 @@ function vueAccueil() {
 
   <button class="hero" data-act="arrivee">${ic('camera')}<span class="grow"><b>Un colis arrive</b><span>Photo de l'étiquette, puis sa place</span></span>${ic('chev')}</button>
 
-  <div class="compte"><b>${nbColis(ps.length)}</b> chez vous en ce moment</div>
+  <div class="stats">
+    <button class="stat" data-go="#plan"><b class="compteur" data-n="${ps.length}">${ps.length}</b><span>${ps.length > 1 ? 'colis chez vous' : 'colis chez vous'}</span></button>
+    <div class="stat"><b>${ps.filter(c => joursDepuis(c.arrive) === 0).length}</b><span>arrivé${ps.filter(c => joursDepuis(c.arrive) === 0).length > 1 ? 's' : ''} aujourd'hui</span></div>
+    <div class="stat${vieux.length ? ' alerte' : ''}"><b>${vieux.length}</b><span>là depuis ${VIEUX} j ou +</span></div>
+  </div>
   <div class="tiles">
     <button class="tile" data-go="#plan"><span class="tic t1">${ic('lieu')}</span><b>Où sont-ils ?</b><span>Tous les colis sur la photo</span></button>
     <button class="tile" data-go="#verifier"><span class="tic t2">${ic('scan')}</span><b>Scanner un colis</b><span>Savoir à qui il est</span></button>
@@ -273,6 +280,8 @@ ACTIONS.poser = (el, e) => {
   if (x < 0 || x > 100 || y < 0 || y > 100) return;
   const cible = location.hash.startsWith('#place/') ? place : arr;
   cible.x = x; cible.y = y;
+  poseAnim = true;
+  navigator.vibrate?.(15);
   render(true);
 };
 
@@ -367,6 +376,18 @@ function memeClient(c) {
   return `<div class="card meme-client"><p class="titre-ic">${ic('alert')}<b>${esc(prenomDe(c))} a aussi ${n === 1 ? 'un autre colis' : n + ' autres colis'}.</b></p>${autresColis.map(x => carteColis(x)).join('')}</div>`;
 }
 
+// Grand rond vert qui apparaît une seconde : le geste est fait.
+function celebrer(texte) {
+  return new Promise(res => {
+    navigator.vibrate?.([30, 40, 30]);
+    const d = document.createElement('div');
+    d.className = 'celebre';
+    d.innerHTML = fr(`<div class="rond-ok">${ic('check')}</div><p>${esc(texte)}</p>`);
+    document.body.appendChild(d);
+    setTimeout(() => { d.classList.add('part'); setTimeout(() => { d.remove(); }, 250); res(); }, reduit.matches ? 500 : 950);
+  });
+}
+
 ACTIONS.zoom = el => el.classList.toggle('zoom');
 ACTIONS.rendre = async el => {
   const c = colisPar(el.dataset.id);
@@ -374,7 +395,9 @@ ACTIONS.rendre = async el => {
   c.rendu = new Date().toISOString();
   await save();
   recherche = '';
-  toast(`Colis de ${prenomDe(c)} rendu.`);
+  arreterCamera();
+  await celebrer(`Colis de ${prenomDe(c)} rendu`);
+  sens = 'arriere';
   remplacer('#');
 };
 ACTIONS.remettre = async el => {
@@ -609,6 +632,8 @@ function vueReglages() {
     <div class="choix3">${TAILLES.map(([k, t]) => `<button class="${state.reglages.taille === k ? 'on' : ''}" data-act="taille" data-k="${k}"><span style="font-size:${k === 'normal' ? 1 : k === 'grande' ? 1.15 : 1.3}em">Aa</span>${t}</button>`).join('')}</div>
     <h2>Mes endroits</h2>
     <button class="row carte-row" data-go="#lieux">${ic('plan')}<span class="grow"><span class="t">Photos des endroits</span><span class="s">${state.lieux.length ? state.lieux.map(l => esc(l.nom)).join(', ') : 'Aucune photo pour l’instant'}</span></span>${ic('chev', 'chev')}</button>
+    <h2>Ordinateur de votre fils</h2>
+    ${blocPc()}
     <h2>Mémoire</h2>
     <p class="lead">Les colis rendus sont oubliés tout seuls après 30 jours.</p>
     ${nr ? `<button class="btn btn-line" data-act="vider-rendus">${ic('trash')}Oublier les ${nr} colis rendus maintenant</button>` : ''}
@@ -631,7 +656,7 @@ ACTIONS['vider-rendus'] = async () => {
   toast('C’est fait.');
   render(true);
 };
-ACTIONS.accueil = () => { arr = null; remplacer('#'); };
+ACTIONS.accueil = () => { arr = null; sens = 'arriere'; remplacer('#'); };
 
 // ---------- Aiguillage ----------
 function vue() {
@@ -651,7 +676,24 @@ function vue() {
   }
 }
 
+// Sens de la transition : « avant » quand on ouvre un écran, « arriere » quand on revient.
+let sens = 'avant', derniere = location.hash;
+const reduit = matchMedia('(prefers-reduced-motion: reduce)');
+let poseAnim = false; // le point qu'elle vient de poser tombe sur la photo
+
 function dessiner(garderScroll) {
+  if (window.__sensArriere) { sens = 'arriere'; window.__sensArriere = false; }
+  const change = location.hash !== derniere;
+  derniere = location.hash;
+  if (change && !garderScroll && document.startViewTransition && !reduit.matches && !document.hidden) {
+    document.documentElement.dataset.sens = sens;
+    const t = document.startViewTransition(() => peindre(garderScroll, true));
+    for (const p of [t.ready, t.finished, t.updateCallbackDone]) p?.catch(() => {}); // transition sautée : rien de grave
+  } else peindre(garderScroll, change);
+  sens = 'avant';
+}
+
+function peindre(garderScroll, entree) {
   arreterCamera();
   dernierVerdict = '';
   const y = window.scrollY;
@@ -661,6 +703,8 @@ function dessiner(garderScroll) {
     html = `<div class="card espace"><b>Un souci est survenu sur cet écran.</b><p class="muted">${esc(e.message)}</p><button class="btn btn-main" data-act="accueil">Revenir à l'accueil</button></div>`;
   }
   app.innerHTML = fr(html);
+  app.classList.toggle('entree', !!entree && !reduit.matches);
+  poseAnim = false;
   window.scrollTo(0, garderScroll ? y : 0);
   hydrater(app);
   if (location.hash.startsWith('#verifier')) demarrerCamera(location.hash.split('/')[1]);
@@ -686,7 +730,7 @@ document.addEventListener('keydown', e => {
   if (e.target.id === 'nom2') ACTIONS['nom-ok'](document.querySelector('[data-act="nom-ok"]'));
   if (e.target.id === 'q') e.target.blur();
 });
-window.addEventListener('popstate', () => render());
+window.addEventListener('popstate', () => { sens = 'arriere'; render(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) arreterCamera(); else if (location.hash.startsWith('#verifier')) demarrerCamera(location.hash.split('/')[1]); });
 
 // ---------- Démarrage ----------
