@@ -4,9 +4,9 @@
 import { state, charger, save, putFichier, delFichier, presents, rendus, colisPar, lieuPar } from './store.js';
 import { ACTIONS, INPUTS, setRender, render, go, remplacer, retour, fr, esc, uid, simple, joli, ic, head, depuis, joursDepuis, toast, confirmer, hydrater, oublier, reduire, photo } from './ui.js';
 import { blocPc, VERSION_APP } from './pc.js';
-import { preparer, lireEtiquette, codesDe, memeCode, candidats, qrDe } from './lire.js';
+import { preparer, lireEtiquette, codesDe, memeCode, candidats } from './lire.js';
 
-const VERSION = 'colis-3';
+const VERSION = 'colis-4';
 const VIEUX = 7; // un colis là depuis 7 jours ou plus est signalé sur l'accueil
 const app = document.getElementById('app');
 VERSION_APP.v = VERSION;
@@ -99,7 +99,7 @@ function vueAccueil() {
     <button class="tile" data-go="#plan"><span class="tic t1">${ic('lieu')}</span><b>Où sont-ils ?</b><span>Tous les colis sur la photo</span></button>
     <button class="tile" data-go="#verifier"><span class="tic t2">${ic('scan')}</span><b>Scanner un colis</b><span>Savoir à qui il est</span></button>
     <button class="tile" data-go="#rendus"><span class="tic t3">${ic('check')}</span><b>Colis rendus</b><span>Les 30 derniers jours</span></button>
-    <button class="tile" data-go="#affiche"><span class="tic t4">${ic('coeur')}</span><b>Pourboire</b><span>${state.qr ? 'QR code à montrer' : 'Votre QR code Pickme'}</span></button>
+    <button class="tile" data-go="#lieux"><span class="tic t4">${ic('plan')}</span><b>Mes endroits</b><span>Les photos où poser les colis</span></button>
   </div>
 
   ${vieux.length ? `<h2 class="titre-ic">${ic('horloge')}Là depuis longtemps</h2><p class="lead">Ces colis attendent depuis ${VIEUX} jours ou plus. Pensez à vérifier dans Pickme.</p>${vieux.map(c => carteColis(c, { plan: false })).join('')}` : ''}
@@ -362,7 +362,6 @@ function vueColis(id) {
       ? `<button class="btn btn-line" data-act="remettre" data-id="${c.id}">${ic('annuler')}Il n'a pas été rendu</button>`
       : `${c.codes.length ? `<button class="btn btn-soft" data-go="#verifier/${c.id}">${ic('scan')}Vérifier avec le code-barres</button>` : ''}
          <button class="btn btn-main" data-act="rendre" data-id="${c.id}">${ic('check')}Le client l'a récupéré</button>
-         ${state.qr ? `<button class="btn btn-line" data-go="#affiche">${ic('coeur')}Montrer le QR code pourboire</button>` : ''}
          <div class="deux"><button class="btn btn-line" data-go="#place/${c.id}">${ic('lieu')}Changer de place</button>
          <button class="btn btn-line" data-go="#nom/${c.id}">${ic('edit')}Corriger le nom</button></div>`}
       <button class="btn btn-line danger" data-act="suppr" data-id="${c.id}">${ic('trash')}Supprimer ce colis</button>
@@ -589,42 +588,6 @@ function vueRendus() {
       : `<div class="card vide-accueil"><b>Aucun colis rendu pour l'instant.</b></div>`}`;
 }
 
-// ---------- Pourboire ----------
-function vueAffiche() {
-  if (state.qr) return `${head('Pourboire')}
-    <p class="lead">Tournez l'écran vers le client : il scanne le code avec son téléphone s'il veut vous laisser un pourboire.</p>
-    <div class="affiche qr">
-      <p class="aff-titre">Merci d'être passé&nbsp;!</p>
-      <div class="qr-cadre"><img data-file="${state.qr.fichier}" alt="QR code de pourboire Pickme"></div>
-      <p class="aff-texte">Content du service ? Scannez ce code pour laisser un pourboire à votre voisin-relais.</p>
-      <p class="aff-petit">Ce n'est pas obligatoire. Bonne journée&nbsp;!</p>
-    </div>
-    <button class="lien-bas" data-act="qr-ajout">Changer le QR code</button>`;
-  return `${head('Pourboire')}
-    <p class="lead">Pickme vous donne un QR code de pourboire : le client le scanne avec son téléphone s'il veut vous remercier. Ajoutez-le ici une seule fois, et vous pourrez le montrer en un toucher.</p>
-    <div class="card etapes-qr"><ol>
-      <li>Dans l'application <b>Pickme</b>, ouvrez votre <b>QR code de pourboire</b> (dans la partie qui parle des pourboires ou de vos gains).</li>
-      <li>Faites une <b>capture d'écran</b> : appuyez en même temps sur le bouton marche et le bouton volume bas.</li>
-      <li>Revenez ici, touchez le bouton ci-dessous et choisissez la capture.</li>
-    </ol>
-    <button class="btn btn-main" data-act="qr-ajout">${ic('plan')}Choisir la capture d'écran</button></div>
-    <p class="aide">Pickme conseille aussi d'imprimer ce QR code et de le coller sur les colis.</p>`;
-}
-ACTIONS['qr-ajout'] = async () => {
-  const f = await photo(true);
-  if (!f) return;
-  toast('Je cherche le QR code…');
-  const r = await qrDe(f).catch(() => null);
-  if (!r) return toast('Je ne trouve pas de QR code sur cette image. Essayez une autre capture.');
-  const ancien = state.qr?.fichier;
-  const fichier = 'qr' + uid();
-  await putFichier(fichier, r.image);
-  state.qr = { fichier, texte: r.texte };
-  await save();
-  if (ancien) { await delFichier(ancien); oublier(ancien); }
-  toast('QR code enregistré.');
-  render(true);
-};
 
 // ---------- Réglages ----------
 const TAILLES = [['normal', 'Normal'], ['grande', 'Grand'], ['tres', 'Très grand']];
@@ -673,7 +636,6 @@ function vue() {
     case 'verifier': return vueVerifier(id);
     case 'lieux': return vueLieux();
     case 'rendus': return vueRendus();
-    case 'affiche': return vueAffiche();
     case 'reglages': return vueReglages();
     default: return vueAccueil();
   }
@@ -739,6 +701,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) arret
     return;
   }
   document.documentElement.dataset.taille = state.reglages.taille;
+  // v3 : le pourboire Pickme passe par la note du client dans son app, pas par un QR code : on retire l'ancien.
+  if (state.qr) { await delFichier(state.qr.fichier).catch(() => {}); delete state.qr; await save(); }
   render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

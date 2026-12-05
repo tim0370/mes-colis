@@ -1,7 +1,7 @@
 // Fonctionnement hors ligne (https uniquement, désactivé en local).
 // Avec internet : on prend la dernière version en ligne (et on la garde de côté). Sans internet : la copie gardée.
 // Augmenter VERSION (et celle de js/app.js) et tenir FILES à jour à chaque nouveau fichier.
-const VERSION = 'colis-3';
+const VERSION = 'colis-4';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/ui.js', 'js/store.js', 'js/lire.js', 'js/prenoms.js', 'js/pc.js',
