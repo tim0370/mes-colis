@@ -6,7 +6,7 @@ import { ACTIONS, INPUTS, setRender, render, go, remplacer, retour, fr, esc, uid
 import { blocPc, VERSION_APP } from './pc.js';
 import { preparer, lireEtiquette, codesDe, memeCode, candidats, qrDe } from './lire.js';
 
-const VERSION = 'colis-2';
+const VERSION = 'colis-3';
 const VIEUX = 7; // un colis là depuis 7 jours ou plus est signalé sur l'accueil
 const app = document.getElementById('app');
 VERSION_APP.v = VERSION;
@@ -175,10 +175,9 @@ function vueArrivee() {
     if (arr.x != null) pts.push({ x: arr.x, y: arr.y, cls: 'ici' });
     return `${head('Un colis arrive')}${etapes(2)}
       <h2 class="sans-haut">Où posez-vous le colis de ${esc(prenomDe(arr))} ?</h2>
-      <p class="lead">Touchez l'endroit sur la photo.${pts.length > (arr.x != null ? 1 : 0) ? ' Les points gris sont les autres colis.' : ''}</p>
+      <p class="lead">Touchez l'endroit sur la photo : c'est enregistré tout de suite.${pts.length > (arr.x != null ? 1 : 0) ? ' Les points gris sont les autres colis.' : ''}</p>
       ${ongletsLieux(lieu.id, 'arr-lieu')}
       ${planHtml(lieu, pts, { poser: true, grand: true })}
-      <button class="btn btn-main" data-act="arr-fini" ${arr.x == null ? 'disabled' : ''}>${ic('check')}C'est ici</button>
       <button class="lien-bas" data-act="arr-sansplace">Passer cette étape</button>`;
   }
 
@@ -186,7 +185,8 @@ function vueArrivee() {
   return `<div class="fini">
     <div class="rond-ok">${ic('check')}</div>
     <h1>C'est noté.</h1>
-    <p class="gros">Le colis de <b>${esc(arr.nom)}</b> est noté.</p>${lieuPar(arr.lieu) && arr.x != null ? `<p class="ou-est centre">${ic('lieu')}${esc(lieuPar(arr.lieu).nom)}</p>` : ''}
+    <p class="gros">Le colis de <b>${esc(arr.nom)}</b> est noté.</p>${lieuPar(arr.lieu) && arr.x != null ? `${planHtml(lieuPar(arr.lieu), [{ x: arr.x, y: arr.y, cls: 'ici' }])}
+    <button class="lien-bas" data-go="#place/${arr.colisId}">Pas le bon endroit ? Changer</button>` : ''}
     <button class="btn btn-main" data-act="arrivee">${ic('camera')}Un autre colis arrive</button>
     <button class="btn btn-line" data-act="accueil">Terminé</button>
   </div>`;
@@ -212,7 +212,7 @@ function majCands() {
 }
 
 ACTIONS['arr-photo'] = async () => {
-  const f = await photo();
+  const f = await photo(false, 'Visez l’étiquette, de près');
   if (!f) return;
   const a = arr;
   if (a.photo) { await delFichier(a.photo); oublier(a.photo); }
@@ -283,11 +283,13 @@ ACTIONS.poser = (el, e) => {
   poseAnim = true;
   navigator.vibrate?.(15);
   render(true);
+  // Pendant l'arrivée d'un colis, toucher l'endroit suffit : on enregistre tout de suite (un geste de moins).
+  if (cible === arr && arr.etape === 'ou' && !arr.enCours) { arr.enCours = true; setTimeout(enregistrer, 380); }
 };
 
 // ---------- Endroits ----------
 ACTIONS['lieu-nouveau'] = async el => {
-  const f = await photo();
+  const f = await photo(false, 'Prenez tout l’endroit, de loin');
   if (!f) return;
   const l = { id: 'l' + uid(), nom: el.dataset.nom || `Endroit ${state.lieux.length + 1}`, photo: 'f' + uid() };
   await putFichier(l.photo, await reduire(f, 1600));
@@ -300,7 +302,7 @@ ACTIONS['lieu-nouveau'] = async el => {
 };
 ACTIONS['lieu-photo'] = async el => {
   const l = lieuPar(el.dataset.id);
-  const f = await photo();
+  const f = await photo(false, 'Prenez tout l’endroit, de loin');
   if (!f || !l) return;
   const ok = !presents().some(c => c.lieu === l.id) || await confirmer({
     titre: 'Changer la photo ?', texte: 'Les colis déjà posés ici gardent leur point : vérifiez qu’ils sont toujours au bon endroit sur la nouvelle photo.', oui: 'Changer la photo',
@@ -397,7 +399,7 @@ ACTIONS.rendre = async el => {
   recherche = '';
   arreterCamera();
   await celebrer(`Colis de ${prenomDe(c)} rendu`);
-  sens = 'arriere';
+
   remplacer('#');
 };
 ACTIONS.remettre = async el => {
@@ -535,7 +537,8 @@ async function demarrerCamera(id) {
 
 ACTIONS['scan-photo'] = async () => {
   const id = location.hash.split('/')[1];
-  const f = await photo();
+  arreterCamera();
+  const f = await photo(false, 'Visez le code-barres, de près');
   if (!f) return;
   const el = document.getElementById('verdict');
   if (el) { el.className = 'verdict attente'; el.innerHTML = '<span class="roue"></span>Je lis le code-barres…'; }
@@ -656,7 +659,7 @@ ACTIONS['vider-rendus'] = async () => {
   toast('C’est fait.');
   render(true);
 };
-ACTIONS.accueil = () => { arr = null; sens = 'arriere'; remplacer('#'); };
+ACTIONS.accueil = () => { arr = null; remplacer('#'); };
 
 // ---------- Aiguillage ----------
 function vue() {
@@ -677,23 +680,18 @@ function vue() {
 }
 
 // Sens de la transition : « avant » quand on ouvre un écran, « arriere » quand on revient.
-let sens = 'avant', derniere = location.hash;
+let derniere = location.hash;
 const reduit = matchMedia('(prefers-reduced-motion: reduce)');
 let poseAnim = false; // le point qu'elle vient de poser tombe sur la photo
 
 function dessiner(garderScroll) {
-  if (window.__sensArriere) { sens = 'arriere'; window.__sensArriere = false; }
-  const change = location.hash !== derniere;
+  // Pas de glissement d'écran : sur un petit téléphone il ralentit tout et « mange » un toucher.
+  window.__sensArriere = false;
   derniere = location.hash;
-  if (change && !garderScroll && document.startViewTransition && !reduit.matches && !document.hidden) {
-    document.documentElement.dataset.sens = sens;
-    const t = document.startViewTransition(() => peindre(garderScroll, true));
-    for (const p of [t.ready, t.finished, t.updateCallbackDone]) p?.catch(() => {}); // transition sautée : rien de grave
-  } else peindre(garderScroll, change);
-  sens = 'avant';
+  peindre(garderScroll);
 }
 
-function peindre(garderScroll, entree) {
+function peindre(garderScroll) {
   arreterCamera();
   dernierVerdict = '';
   const y = window.scrollY;
@@ -703,7 +701,6 @@ function peindre(garderScroll, entree) {
     html = `<div class="card espace"><b>Un souci est survenu sur cet écran.</b><p class="muted">${esc(e.message)}</p><button class="btn btn-main" data-act="accueil">Revenir à l'accueil</button></div>`;
   }
   app.innerHTML = fr(html);
-  app.classList.toggle('entree', !!entree && !reduit.matches);
   poseAnim = false;
   window.scrollTo(0, garderScroll ? y : 0);
   hydrater(app);
@@ -730,7 +727,7 @@ document.addEventListener('keydown', e => {
   if (e.target.id === 'nom2') ACTIONS['nom-ok'](document.querySelector('[data-act="nom-ok"]'));
   if (e.target.id === 'q') e.target.blur();
 });
-window.addEventListener('popstate', () => { sens = 'arriere'; render(); });
+window.addEventListener('popstate', () => render());
 document.addEventListener('visibilitychange', () => { if (document.hidden) arreterCamera(); else if (location.hash.startsWith('#verifier')) demarrerCamera(location.hash.split('/')[1]); });
 
 // ---------- Démarrage ----------

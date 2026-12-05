@@ -121,9 +121,17 @@ export async function reduire(fichier, max, qualite = 0.82) {
   return new Promise(res => cv.toBlob(res, 'image/jpeg', qualite));
 }
 
-// Ouvre l'appareil photo du téléphone et renvoie le fichier (ou null si elle annule).
+// Photo : l'appareil photo est DANS l'app (la caméra filmée en direct, l'image prise en mémoire).
+// Avantages sur son téléphone : rien n'est enregistré dans la galerie (marche même sans place libre),
+// et Android ne ferme plus l'app pendant la photo (avant, la photo était parfois perdue : « il ne se passe rien »).
 // galerie = true : elle choisit une image déjà dans le téléphone (une capture d'écran par exemple).
-export function photo(galerie = false) {
+// consigne : phrase affichée en haut de l'appareil photo.
+export function photo(galerie = false, consigne = '') {
+  if (galerie || !navigator.mediaDevices?.getUserMedia) return fichierTelephone(galerie);
+  return appareil(consigne).catch(() => fichierTelephone(false));
+}
+
+function fichierTelephone(galerie) {
   return new Promise(res => {
     const inp = document.createElement('input');
     inp.type = 'file';
@@ -135,5 +143,56 @@ export function photo(galerie = false) {
     document.body.appendChild(inp);
     window.__dernierePhoto = inp; // pour les essais automatiques
     inp.click();
+  });
+}
+
+async function appareil(consigne) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
+  });
+  const piste = stream.getVideoTracks()[0];
+  piste?.applyConstraints?.({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  return new Promise(res => {
+    const d = document.createElement('div');
+    d.className = 'appareil';
+    d.innerHTML = fr(`<video playsinline muted autoplay></video><div class="flash"></div>
+      ${consigne ? `<p class="consigne">${esc(consigne)}</p>` : ''}
+      <div class="barre"><button class="petit" data-r="non">Annuler</button>
+      <button class="declic" data-r="oui" aria-label="Prendre la photo"></button>
+      <button class="petit droite" data-r="galerie">Galerie</button></div>`);
+    const v = d.querySelector('video');
+    v.srcObject = stream;
+    document.body.appendChild(d);
+    v.play().catch(() => {});
+    history.pushState({ d: 1, photo: 1 }, '', location.hash); // le bouton retour du téléphone ferme l'appareil photo
+    let fini = false;
+    const fermer = (r, sansRetour) => {
+      if (fini) return;
+      fini = true;
+      stream.getTracks().forEach(t => t.stop());
+      removeEventListener('popstate', surRetour, true);
+      d.remove();
+      if (!sansRetour && history.state?.photo) {
+        // On attend la fin du retour en arrière avant de continuer (sinon il annulerait l'écran suivant).
+        addEventListener('popstate', e => { e.stopImmediatePropagation(); res(r); }, { capture: true, once: true });
+        history.back();
+      } else res(r);
+    };
+    const surRetour = e => { e.stopImmediatePropagation(); fermer(null, true); };
+    addEventListener('popstate', surRetour, true);
+    d.addEventListener('click', async e => {
+      const b = e.target.closest('[data-r]');
+      if (!b) return;
+      if (b.dataset.r === 'non') return fermer(null);
+      if (b.dataset.r === 'galerie') { const f = await fichierTelephone(true); if (f) fermer(f); return; }
+      if (!v.videoWidth) return;
+      const cv = document.createElement('canvas');
+      cv.width = v.videoWidth; cv.height = v.videoHeight;
+      cv.getContext('2d').drawImage(v, 0, 0);
+      d.querySelector('.flash').classList.add('on');
+      navigator.vibrate?.(20);
+      cv.toBlob(b2 => fermer(b2), 'image/jpeg', 0.92);
+    });
+    window.__appareil = d; // pour les essais automatiques
   });
 }
